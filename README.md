@@ -5,6 +5,11 @@ Pemesanan ruang diskusi/studio dengan validasi jadwal agar tidak terjadi bentrok
 berjalan di arsitektur multi-container: Nginx Load Balancer (Round Robin), backend Python yang di-scale
 horizontal, Named Volume, Grafana k6, dan CI/CD Jenkins.
 
+| Tautan | |
+|---|---|
+| Repositori GitHub | <https://github.com/flakesss/uas-reservasi-ruang> |
+| Video Demo & Uji Keandalan | [Google Drive](https://drive.google.com/file/d/1D1kwidVttSKvaADgLYP6VkQmTeQDeaQJ/view?usp=drivesdk) |
+
 ## Anggota & Pembagian Peran
 
 | Nama | NIM | GitHub | Peran | Berkas utama |
@@ -26,9 +31,11 @@ uas-reservasi-ruang/
 ├── Jenkinsfile           # Edric   - pipeline 4 stage
 ├── nginx/                # Hatta   - nginx.conf (Load Balancer) + Dockerfile
 ├── tests/stress_test.js  # Hatta   - skrip Grafana k6
+├── tests/mock-backend/   # Hatta   - backend uji ringan untuk menguji infrastruktur
 ├── scripts/              # Hatta   - benchmark, cek load balancing, uji data immunity
 ├── results/              #         - hasil k6 (JSON + tabel)
-└── docker-compose.yml    # Hatta   - arsitektur multi-container
+├── docker-compose.yml    # Hatta   - arsitektur multi-container
+└── docker-compose.mock.yml # Hatta - override: backend diganti mock backend
 ```
 
 ## Arsitektur
@@ -82,11 +89,11 @@ Backend sendiri melayani path tanpa prefix (`/rooms`) di port 5000.
 | Method | Endpoint | Body / Keterangan | Respons |
 |---|---|---|---|
 | GET | `/health` | Cek kesehatan | `200 {"status":"ok","container_id":...}` |
-| GET | `/rooms` | Daftar ruang rapat & studio | `200 {"data":[{"id","name","type","capacity"}],"container_id"}` |
+| GET | `/rooms` | Daftar ruang rapat & studio | `200 {"data":[{"id","name","type","capacity","location","facilities"}],"container_id"}` |
 | GET | `/reservations` | Daftar reservasi (opsional `?room_id=&date=`) | `200 {"data":[...]}` |
 | GET | `/reservations/{id}` | Detail reservasi | `200` / `404` |
-| POST | `/reservations` | `{"room_id":1,"booker_name":"Hatta","date":"2026-12-24","start_time":"09:00","end_time":"10:00","purpose":"Rapat"}` | `201 {"data":{...,"id"}}` / `400` input salah / `404` ruang tidak ada / `409` jadwal bentrok |
-| PUT | `/reservations/{id}` | Field yang diubah dan/atau `status` | `200` / `400` / `404` / `409` |
+| POST | `/reservations` | `{"room_id":1,"booker_name":"Hatta","booker_nim":"101012330137","date":"2026-12-24","start_time":"09:00","end_time":"10:00","purpose":"Rapat"}` (`booker_nim` opsional) | `201 {"data":{...,"id"}}` / `400` input salah / `404` ruang tidak ada / `409` jadwal bentrok |
+| PUT / PATCH | `/reservations/{id}` | Field yang diubah dan/atau `status` | `200` / `400` / `404` / `409` |
 | DELETE | `/reservations/{id}` | Hapus reservasi | `200` / `404` |
 
 Aturan bentrok: ruang sama + tanggal sama + `start_time < end_time_lama AND end_time > start_time_lama`.
@@ -97,7 +104,7 @@ Status reservasi: `Pending → Confirmed → Selesai` atau `Dibatalkan`.
 Prasyarat: Docker Desktop / Docker Engine + Compose v2.
 
 ```bash
-git clone <url-repo> && cd uas-reservasi-ruang
+git clone https://github.com/flakesss/uas-reservasi-ruang.git && cd uas-reservasi-ruang
 docker compose up -d --build --scale backend=2
 # buka http://localhost:8080
 # jika port 8080 sudah terpakai:
@@ -118,7 +125,20 @@ APP_PORT=8088 docker compose up -d --build --scale backend=2
 for i in $(seq 1 6); do curl -s -D - -o /dev/null http://localhost:8080/api/health | grep -i x-handled-by; done
 ```
 
-_Tempel output / screenshot di sini._
+Hasil `bash scripts/lb_check.sh 10` dengan 2 replika (Round Robin bergantian 5:5):
+
+```
+request  1 -> X-Handled-By: ea8fa291c33a
+request  2 -> X-Handled-By: cd16c46bd850
+request  3 -> X-Handled-By: ea8fa291c33a
+request  4 -> X-Handled-By: cd16c46bd850
+...
+Distribusi request per kontainer:
+      5 cd16c46bd850
+      5 ea8fa291c33a
+```
+
+Setelah `docker compose up -d --scale backend=3` (tanpa restart Nginx), 9 request terbagi 3:3:3.
 
 ## Hasil Stress Test Grafana k6 (1 vs N Replika)
 
@@ -137,15 +157,32 @@ Catatan analisis: operasi baca terbagi ke semua replika sehingga throughput naik
 scale-out. Operasi tulis tetap antre pada satu file SQLite di Named Volume (SQLite hanya mengizinkan satu
 penulis dalam satu waktu), sehingga beban yang didominasi tulis tidak ikut membaik dengan menambah replika.
 
-_Tabel di bawah diisi otomatis dari `results/benchmark.md` setelah `bash scripts/benchmark.sh`._
+Hasil 23 Desember 2026, Docker Desktop (16 CPU), backend = mock backend (`tests/mock-backend`),
+sumber: [`results/benchmark.md`](results/benchmark.md).
 
 <!-- K6_TABLE_START -->
-| Replika | Throughput (RPS) | p(95) (ms) | Error Rate |
-|---:|---:|---:|---:|
-| 1 | – | – | – |
-| 2 | – | – | – |
-| 3 | – | – | – |
+| Replika | Peak VU | Total Request | Throughput (RPS) | Avg (ms) | Median (ms) | p(95) (ms) | Error Rate | p(95) < 300ms | Error < 1% |
+|---:|---:|---:|---:|---:|---:|---:|---:|:---:|:---:|
+| 1 | 60 | 32,858 | 410.5 | 54.4 | 47.5 | 107.9 | 0.00% | ✅ | ✅ |
+| 2 | 60 | 40,264 | 502.9 | 36.0 | 43.8 | 48.2 | 0.00% | ✅ | ✅ |
+| 3 | 60 | 41,320 | 515.9 | 33.8 | 43.7 | 48.1 | 0.00% | ✅ | ✅ |
+
+- 2 replika vs 1 replika: throughput +22.5%, p(95) -55.3%
+- 3 replika vs 1 replika: throughput +25.7%, p(95) -55.4%
 <!-- K6_TABLE_END -->
+
+Dari 1 ke 2 replika p(95) turun lebih dari separuh. Dari 2 ke 3 replika peningkatannya kecil karena pada
+60 VU dua replika sudah cukup menampung beban; batasnya berpindah ke generator beban k6, bukan server.
+
+## Mock Backend untuk Uji Infrastruktur
+
+`tests/mock-backend/` adalah backend uji ringan (standard library Python) yang mengikuti Kontrak API.
+Dipakai untuk menguji Nginx, scaling, k6, dan volume secara mandiri dari backend asli:
+
+```bash
+export COMPOSE_FILE="docker-compose.yml;docker-compose.mock.yml"   # Linux/macOS: pemisah ":"
+APP_PORT=8088 docker compose up -d --build --scale backend=2
+```
 
 ## Persistensi Data (Named Volume)
 

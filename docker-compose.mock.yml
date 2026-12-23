@@ -1,0 +1,11 @@
+# Override untuk menguji infrastruktur memakai mock backend (tests/mock-backend)
+# selama backend asli belum siap:
+#
+#   export COMPOSE_FILE="docker-compose.yml:docker-compose.mock.yml"   # Windows: pakai ";" sebagai pemisah
+#   docker compose up -d --build --scale backend=2
+#
+# Semua skrip di scripts/ otomatis ikut memakai mock selama COMPOSE_FILE di-export.
+services:
+  backend:
+    build: ./tests/mock-backend
+    image: reservasi-mock-backend:latest
