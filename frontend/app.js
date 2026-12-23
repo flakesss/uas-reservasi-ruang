@@ -11,27 +11,53 @@ const elFormTitle = document.getElementById("form-title");
 const elSubmitBtn = document.getElementById("submit-btn");
 const elCancelEditBtn = document.getElementById("cancel-edit-btn");
 
+const reservationsCache = new Map();
+
 function showAlert(msg, type = "success") {
+  if (!elAlert) return;
   elAlert.textContent = msg;
   elAlert.className = `alert ${type}`;
-  setTimeout(() => elAlert.classList.add("hidden"), 5000);
+  clearTimeout(showAlert._timer);
+  if (type === "success") {
+    showAlert._timer = setTimeout(() => elAlert.classList.add("hidden"), 5000);
+  }
 }
 
 function updateHandledBy(response, json) {
-  const cid = response.headers.get("X-Handled-By") || (json && (json.handled_by || json.container_id));
-  if (cid && elContainerId) elContainerId.textContent = cid;
+  const cid =
+    (response && (response.headers.get("X-Container-Id") || response.headers.get("X-Handled-By"))) ||
+    (json && (json.container_id || json.handled_by));
+  if (cid && elContainerId) {
+    elContainerId.textContent = cid;
+  }
+}
+
+async function parseJsonSafe(response) {
+  const text = await response.text();
+  if (!text) return {};
+  try {
+    return JSON.parse(text);
+  } catch (_) {
+    return { error: text };
+  }
 }
 
 async function fetchRooms() {
   const res = await fetch(`${API_BASE}/api/rooms`);
-  const json = await res.json();
+  const json = await parseJsonSafe(res);
   updateHandledBy(res, json);
 
-  elRoomSelect.innerHTML = json.data
+  if (!res.ok) {
+    showAlert(json.error || json.message || "Gagal memuat daftar ruang.", "error");
+    return;
+  }
+
+  const rooms = Array.isArray(json.data) ? json.data : [];
+  elRoomSelect.innerHTML = rooms
     .map(r => `<option value="${r.id}">${r.name} (${r.type}, maks ${r.capacity} org)</option>`)
     .join("");
 
-  elRoomsGrid.innerHTML = json.data
+  elRoomsGrid.innerHTML = rooms
     .map(r => `
       <div class="room-item">
         <h3>${r.name}</h3>
@@ -46,39 +72,61 @@ async function fetchRooms() {
 
 async function fetchReservations() {
   const res = await fetch(`${API_BASE}/api/reservations`);
-  const json = await res.json();
+  const json = await parseJsonSafe(res);
   updateHandledBy(res, json);
 
-  if (!json.data.length) {
+  if (!res.ok) {
+    showAlert(json.error || json.message || "Gagal memuat reservasi.", "error");
+    return;
+  }
+
+  const items = Array.isArray(json.data) ? json.data : [];
+  reservationsCache.clear();
+
+  if (!items.length) {
     elResBody.innerHTML = `<tr><td colspan="6" class="empty-cell">Belum ada reservasi. Silakan buat reservasi baru.</td></tr>`;
     return;
   }
 
-  elResBody.innerHTML = json.data
-    .map(item => `
-      <tr>
-        <td>#${item.id}</td>
-        <td><strong>${item.room_name}</strong><br><small>${item.purpose}</small></td>
-        <td>${item.booker_name}<br><small>${item.booker_nim}</small></td>
-        <td>${item.date}<br><small>${item.start_time} - ${item.end_time}</small></td>
-        <td><span class="badge ${item.status}">${item.status}</span></td>
-        <td>
-          <button class="btn btn-outline btn-sm" onclick='startEdit(${JSON.stringify(item)})'>Edit</button>
-          ${item.status === "Confirmed"
-            ? `<button class="btn btn-warn btn-sm" onclick="updateStatus(${item.id}, 'Completed')">Selesai</button>`
-            : ""}
-          <button class="btn btn-danger btn-sm" onclick="deleteReservation(${item.id})">Hapus</button>
-        </td>
-      </tr>
-    `)
+  elResBody.innerHTML = items
+    .map(item => {
+      reservationsCache.set(item.id, item);
+      return `
+        <tr>
+          <td>#${item.id}</td>
+          <td><strong>${item.room_name}</strong><br><small>${item.purpose}</small></td>
+          <td>${item.booker_name}<br><small>${item.booker_nim || "-"}</small></td>
+          <td>${item.date}<br><small>${item.start_time} - ${item.end_time}</small></td>
+          <td><span class="badge ${item.status}">${item.status}</span></td>
+          <td>
+            ${item.status === "Pending" || item.status === "Confirmed"
+              ? `<button class="btn btn-outline btn-sm" onclick="startEdit(${item.id})">Edit</button>`
+              : ""}
+            ${item.status === "Pending"
+              ? `<button class="btn btn-outline btn-sm" onclick="updateStatus(${item.id}, 'Confirmed')">Konfirmasi</button>`
+              : ""}
+            ${item.status === "Confirmed"
+              ? `<button class="btn btn-warn btn-sm" onclick="updateStatus(${item.id}, 'Selesai')">Selesai</button>`
+              : ""}
+            ${item.status === "Pending" || item.status === "Confirmed"
+              ? `<button class="btn btn-outline btn-sm" onclick="updateStatus(${item.id}, 'Dibatalkan')">Batalkan</button>`
+              : ""}
+            <button class="btn btn-danger btn-sm" onclick="deleteReservation(${item.id})">Hapus</button>
+          </td>
+        </tr>
+      `;
+    })
     .join("");
 }
 
-function startEdit(item) {
+function startEdit(id) {
+  const item = reservationsCache.get(id);
+  if (!item) return;
+
   elEditId.value = item.id;
   document.getElementById("room_id").value = item.room_id;
   document.getElementById("booker_name").value = item.booker_name;
-  document.getElementById("booker_nim").value = item.booker_nim;
+  document.getElementById("booker_nim").value = item.booker_nim || "";
   document.getElementById("purpose").value = item.purpose;
   document.getElementById("date").value = item.date;
   document.getElementById("start_time").value = item.start_time;
@@ -120,11 +168,12 @@ elForm.addEventListener("submit", async (e) => {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
-  const json = await res.json();
+  const json = await parseJsonSafe(res);
   updateHandledBy(res, json);
 
   if (!res.ok) {
-    showAlert(json.error || "Terjadi kesalahan.", "error");
+    const errMsg = json.error || json.message || "Terjadi kesalahan.";
+    showAlert(errMsg, "error");
     return;
   }
 
@@ -139,10 +188,10 @@ async function updateStatus(id, status) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ status }),
   });
-  const json = await res.json();
+  const json = await parseJsonSafe(res);
   updateHandledBy(res, json);
   if (!res.ok) {
-    showAlert(json.error || "Gagal memperbarui status.", "error");
+    showAlert(json.error || json.message || "Gagal memperbarui status.", "error");
     return;
   }
   showAlert(`Status reservasi #${id} diubah ke ${status}.`, "success");
@@ -152,10 +201,10 @@ async function updateStatus(id, status) {
 async function deleteReservation(id) {
   if (!confirm(`Yakin hapus reservasi #${id}?`)) return;
   const res = await fetch(`${API_BASE}/api/reservations/${id}`, { method: "DELETE" });
-  const json = await res.json();
+  const json = await parseJsonSafe(res);
   updateHandledBy(res, json);
   if (!res.ok) {
-    showAlert(json.error || "Gagal menghapus.", "error");
+    showAlert(json.error || json.message || "Gagal menghapus.", "error");
     return;
   }
   showAlert(json.message || "Reservasi dihapus.", "success");

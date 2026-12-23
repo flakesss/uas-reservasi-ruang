@@ -1,33 +1,27 @@
-# Frontend UI — Alifia Anjelita
+# Frontend — Reservasi Ruang Rapat & Studio
 
-Penanggung jawab folder ini: **Alifia** (`@alifiaanjelita49-jpg`). Branch kerja: `feature/frontend`.
+## Peran & Cakupan (Alifia)
+- Membangun antarmuka web (`frontend/index.html`, `style.css`, `app.js`) menggunakan Vanilla JS `fetch()`.
+- Menampilkan katalog ruang, form reservasi, tabel reservasi (edit, hapus, ubah status), pesan error (termasuk jadwal bentrok), dan badge container ID.
 
-## Berkas yang dibuat di folder ini
+## Struktur File
+- `frontend/index.html` — Layout katalog ruang, form reservasi, alert error (`#alert-box`), badge container (`#container-id`), dan tabel reservasi.
+- `frontend/style.css` — Styling UI, badge status, dan alert sukses/error.
+- `frontend/app.js` — Integrasi API via `fetch()` tanpa framework, CRUD reservasi, penanganan error (`409` / jadwal bentrok), dan update badge load balancing (`X-Handled-By` / `X-Container-Id`).
 
-| Berkas | Isi |
-|---|---|
-| `index.html` | Halaman utama |
-| `style.css` | Tampilan |
-| `app.js` | Logika Vanilla JS dengan `fetch()` (tanpa framework) |
+## Daftar Endpoint yang Digunakan
+- `GET /api/rooms` — Mengambil daftar ruang rapat & studio.
+- `GET /api/reservations` — Mengambil daftar reservasi.
+- `POST /api/reservations` — Membuat reservasi baru (`409` / field `error` jika jadwal bentrok).
+- `PUT /api/reservations/:id` — Mengubah data atau status reservasi (`Pending` -> `Confirmed` -> `Selesai` / `Dibatalkan`).
+- `DELETE /api/reservations/:id` — Menghapus reservasi.
 
-Semua berkas di folder ini otomatis di-COPY ke image Nginx (`nginx/Dockerfile`) dan disajikan di
-`http://localhost:8080/`. Setelah mengubah berkas, jalankan `docker compose up -d --build nginx`.
-
-## Aturan
-
-- Panggil API dengan path relatif berprefix `/api`, contoh `fetch('/api/rooms')` — jangan pakai
-  `http://localhost:5000` (backend tidak punya port host).
-- Baca header `X-Handled-By` dari setiap respons: `res.headers.get('X-Handled-By')`.
-
-## Checklist
-
-- [ ] Daftar ruang (`GET /api/rooms`): nama, jenis (rapat/studio), kapasitas
-- [ ] Form reservasi: ruang, nama pemesan, tanggal, jam mulai, jam selesai, keperluan (`POST /api/reservations`)
-- [ ] Tabel reservasi (`GET /api/reservations`) + filter ruang/tanggal
-- [ ] Edit reservasi & ubah status (`PUT /api/reservations/{id}`)
-- [ ] Hapus reservasi (`DELETE /api/reservations/{id}`)
-- [ ] Tampilkan pesan error dari API, terutama `409` "jadwal bentrok" dan `400` validasi
-- [ ] Badge "Dilayani oleh: <X-Handled-By>" yang berubah setiap request (bukti load balancing di video)
-- [ ] Tampilan rapi & responsif
-
-Kontrak lengkap: lihat bagian **Kontrak API** di [README utama](../README.md#kontrak-api).
+## Cara Menjalankan & Uji
+1. **Cek tampilan UI lokal (tanpa backend):**
+   `python -m http.server 5500 --directory .\frontend` lalu buka `http://localhost:5500`.
+2. **Uji integrasi penuh (Docker Compose):**
+   - Jalankan stack Docker Compose sesuai panduan tim (Nginx + replika backend).
+   - Buka `http://localhost:8080`.
+   - Uji tambah, edit, ubah status, dan hapus reservasi.
+   - Uji *double booking* di ruang/tanggal/jam yang sama untuk memastikan pesan **jadwal bentrok** muncul.
+   - Klik **Refresh** / lakukan beberapa request sambil memantau badge **Dilayani oleh:** agar terlihat perpindahan container (load balancing).
