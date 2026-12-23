@@ -118,7 +118,20 @@ APP_PORT=8088 docker compose up -d --build --scale backend=2
 for i in $(seq 1 6); do curl -s -D - -o /dev/null http://localhost:8080/api/health | grep -i x-handled-by; done
 ```
 
-_Tempel output / screenshot di sini._
+Hasil `bash scripts/lb_check.sh 10` dengan 2 replika (Round Robin bergantian 5:5):
+
+```
+request  1 -> X-Handled-By: ea8fa291c33a
+request  2 -> X-Handled-By: cd16c46bd850
+request  3 -> X-Handled-By: ea8fa291c33a
+request  4 -> X-Handled-By: cd16c46bd850
+...
+Distribusi request per kontainer:
+      5 cd16c46bd850
+      5 ea8fa291c33a
+```
+
+Setelah `docker compose up -d --scale backend=3` (tanpa restart Nginx), 9 request terbagi 3:3:3.
 
 ## Hasil Stress Test Grafana k6 (1 vs N Replika)
 
@@ -137,15 +150,32 @@ Catatan analisis: operasi baca terbagi ke semua replika sehingga throughput naik
 scale-out. Operasi tulis tetap antre pada satu file SQLite di Named Volume (SQLite hanya mengizinkan satu
 penulis dalam satu waktu), sehingga beban yang didominasi tulis tidak ikut membaik dengan menambah replika.
 
-_Tabel di bawah diisi otomatis dari `results/benchmark.md` setelah `bash scripts/benchmark.sh`._
+Hasil 23 Desember 2026, Docker Desktop (16 CPU), backend = mock backend (`tests/mock-backend`),
+sumber: [`results/benchmark.md`](results/benchmark.md).
 
 <!-- K6_TABLE_START -->
-| Replika | Throughput (RPS) | p(95) (ms) | Error Rate |
-|---:|---:|---:|---:|
-| 1 | – | – | – |
-| 2 | – | – | – |
-| 3 | – | – | – |
+| Replika | Peak VU | Total Request | Throughput (RPS) | Avg (ms) | Median (ms) | p(95) (ms) | Error Rate | p(95) < 300ms | Error < 1% |
+|---:|---:|---:|---:|---:|---:|---:|---:|:---:|:---:|
+| 1 | 60 | 32,858 | 410.5 | 54.4 | 47.5 | 107.9 | 0.00% | ✅ | ✅ |
+| 2 | 60 | 40,264 | 502.9 | 36.0 | 43.8 | 48.2 | 0.00% | ✅ | ✅ |
+| 3 | 60 | 41,320 | 515.9 | 33.8 | 43.7 | 48.1 | 0.00% | ✅ | ✅ |
+
+- 2 replika vs 1 replika: throughput +22.5%, p(95) -55.3%
+- 3 replika vs 1 replika: throughput +25.7%, p(95) -55.4%
 <!-- K6_TABLE_END -->
+
+Dari 1 ke 2 replika p(95) turun lebih dari separuh. Dari 2 ke 3 replika peningkatannya kecil karena pada
+60 VU dua replika sudah cukup menampung beban; batasnya berpindah ke generator beban k6, bukan server.
+
+## Mock Backend untuk Uji Infrastruktur
+
+`tests/mock-backend/` adalah backend uji ringan (standard library Python) yang mengikuti Kontrak API.
+Dipakai untuk menguji Nginx, scaling, k6, dan volume secara mandiri dari backend asli:
+
+```bash
+export COMPOSE_FILE="docker-compose.yml;docker-compose.mock.yml"   # Linux/macOS: pemisah ":"
+APP_PORT=8088 docker compose up -d --build --scale backend=2
+```
 
 ## Persistensi Data (Named Volume)
 
