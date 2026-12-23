@@ -5,6 +5,11 @@ Pemesanan ruang diskusi/studio dengan validasi jadwal agar tidak terjadi bentrok
 berjalan di arsitektur multi-container: Nginx Load Balancer (Round Robin), backend Python yang di-scale
 horizontal, Named Volume, Grafana k6, dan CI/CD Jenkins.
 
+| Tautan | |
+|---|---|
+| Repositori GitHub | <https://github.com/flakesss/uas-reservasi-ruang> |
+| Video Demo & Uji Keandalan | [Google Drive](https://drive.google.com/file/d/1D1kwidVttSKvaADgLYP6VkQmTeQDeaQJ/view?usp=drivesdk) |
+
 ## Anggota & Pembagian Peran
 
 | Nama | NIM | GitHub | Peran | Berkas utama |
@@ -26,9 +31,11 @@ uas-reservasi-ruang/
 ├── Jenkinsfile           # Edric   - pipeline 4 stage
 ├── nginx/                # Hatta   - nginx.conf (Load Balancer) + Dockerfile
 ├── tests/stress_test.js  # Hatta   - skrip Grafana k6
+├── tests/mock-backend/   # Hatta   - backend uji ringan untuk menguji infrastruktur
 ├── scripts/              # Hatta   - benchmark, cek load balancing, uji data immunity
 ├── results/              #         - hasil k6 (JSON + tabel)
-└── docker-compose.yml    # Hatta   - arsitektur multi-container
+├── docker-compose.yml    # Hatta   - arsitektur multi-container
+└── docker-compose.mock.yml # Hatta - override: backend diganti mock backend
 ```
 
 ## Arsitektur
@@ -82,11 +89,11 @@ Backend sendiri melayani path tanpa prefix (`/rooms`) di port 5000.
 | Method | Endpoint | Body / Keterangan | Respons |
 |---|---|---|---|
 | GET | `/health` | Cek kesehatan | `200 {"status":"ok","container_id":...}` |
-| GET | `/rooms` | Daftar ruang rapat & studio | `200 {"data":[{"id","name","type","capacity"}],"container_id"}` |
+| GET | `/rooms` | Daftar ruang rapat & studio | `200 {"data":[{"id","name","type","capacity","location","facilities"}],"container_id"}` |
 | GET | `/reservations` | Daftar reservasi (opsional `?room_id=&date=`) | `200 {"data":[...]}` |
 | GET | `/reservations/{id}` | Detail reservasi | `200` / `404` |
-| POST | `/reservations` | `{"room_id":1,"booker_name":"Hatta","date":"2026-12-24","start_time":"09:00","end_time":"10:00","purpose":"Rapat"}` | `201 {"data":{...,"id"}}` / `400` input salah / `404` ruang tidak ada / `409` jadwal bentrok |
-| PUT | `/reservations/{id}` | Field yang diubah dan/atau `status` | `200` / `400` / `404` / `409` |
+| POST | `/reservations` | `{"room_id":1,"booker_name":"Hatta","booker_nim":"101012330137","date":"2026-12-24","start_time":"09:00","end_time":"10:00","purpose":"Rapat"}` (`booker_nim` opsional) | `201 {"data":{...,"id"}}` / `400` input salah / `404` ruang tidak ada / `409` jadwal bentrok |
+| PUT / PATCH | `/reservations/{id}` | Field yang diubah dan/atau `status` | `200` / `400` / `404` / `409` |
 | DELETE | `/reservations/{id}` | Hapus reservasi | `200` / `404` |
 
 Aturan bentrok: ruang sama + tanggal sama + `start_time < end_time_lama AND end_time > start_time_lama`.
@@ -97,7 +104,7 @@ Status reservasi: `Pending → Confirmed → Selesai` atau `Dibatalkan`.
 Prasyarat: Docker Desktop / Docker Engine + Compose v2.
 
 ```bash
-git clone <url-repo> && cd uas-reservasi-ruang
+git clone https://github.com/flakesss/uas-reservasi-ruang.git && cd uas-reservasi-ruang
 docker compose up -d --build --scale backend=2
 # buka http://localhost:8080
 # jika port 8080 sudah terpakai:
