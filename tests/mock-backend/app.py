@@ -16,10 +16,14 @@ PORT = int(os.environ.get("PORT", "5000"))
 CONTAINER_ID = socket.gethostname()
 
 ROOMS = [
-    (1, "Ruang Rapat A", "rapat", 10),
-    (2, "Ruang Rapat B", "rapat", 20),
-    (3, "Studio Rekaman", "studio", 5),
-    (4, "Studio Podcast", "studio", 4),
+    {"id": 1, "name": "Ruang Rapat A", "type": "rapat", "capacity": 10,
+     "location": "Gedung A Lt. 2", "facilities": "Proyektor, Whiteboard, AC"},
+    {"id": 2, "name": "Ruang Rapat B", "type": "rapat", "capacity": 20,
+     "location": "Gedung A Lt. 3", "facilities": "TV 65 inci, Video conference, AC"},
+    {"id": 3, "name": "Studio Rekaman", "type": "studio", "capacity": 5,
+     "location": "Gedung C Lt. 1", "facilities": "Kedap suara, Mixer audio, Mikrofon kondenser"},
+    {"id": 4, "name": "Studio Podcast", "type": "studio", "capacity": 4,
+     "location": "Gedung C Lt. 1", "facilities": "4 Mikrofon, Kamera, Lampu studio"},
 ]
 
 
@@ -37,7 +41,7 @@ def init_db():
         "CREATE TABLE IF NOT EXISTS reservations (id INTEGER PRIMARY KEY AUTOINCREMENT, room_id INTEGER, "
         "booker_name TEXT, date TEXT, start_time TEXT, end_time TEXT, purpose TEXT, status TEXT DEFAULT 'Pending')"
     )
-    conn.executemany("INSERT OR IGNORE INTO rooms VALUES (?, ?, ?, ?)", ROOMS)
+    conn.executemany("INSERT OR IGNORE INTO rooms VALUES (:id, :name, :type, :capacity)", ROOMS)
     conn.close()
 
 
@@ -62,7 +66,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/health":
             return self.send_json(200, {"status": "ok"})
         if self.path == "/rooms":
-            return self.send_json(200, {"data": [dict(r) for r in conn.execute("SELECT * FROM rooms")]})
+            return self.send_json(200, {"data": ROOMS})
         if self.path.startswith("/reservations"):
             rows = conn.execute("SELECT * FROM reservations ORDER BY date, start_time")
             return self.send_json(200, {"data": [dict(r) for r in rows]})
