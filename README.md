@@ -12,7 +12,7 @@ horizontal, Named Volume, Grafana k6, dan CI/CD Jenkins.
 | Hatta Dwi Putranto | 101012330137 | [@flakesss](https://github.com/flakesss) | Docker / Nginx / k6 (Ketua) | `docker-compose.yml`, `nginx/`, `tests/`, `scripts/` |
 | Fakhri Muhammad Al Hisyam | 101012300055 | [@zepunnn](https://github.com/zepunnn) | Backend REST API (Python) | [`backend/`](backend/) |
 | Alifia Anjelita | _isi NIM_ | [@alifiaanjelita49-jpg](https://github.com/alifiaanjelita49-jpg) | Frontend UI | [`frontend/`](frontend/) |
-| Edric Wijaya | _isi NIM_ | [@cird-v](https://github.com/cird-v) | Jenkins CI/CD | `Jenkinsfile`, [`jenkins/`](jenkins/) |
+| Edric Wijaya | 101012400375 | [@cird-v](https://github.com/cird-v) | Jenkins CI/CD | `Jenkinsfile`, [`jenkins/`](jenkins/) |
 
 Alur kerja git kelompok: lihat [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -154,8 +154,33 @@ _Tabel di bawah diisi otomatis dari `results/benchmark.md` setelah `bash scripts
 
 ## CI/CD Jenkins
 
-_Bagian Edric: Jenkinsfile 4 stage (Checkout SCM → Syntax & Integrity Test → Build & Scale Deploy →
-Health Check), PAT credential, GitHub Webhook._
+Otomatisasi *build*, pengujian, dan *deployment* dijalankan oleh [`Jenkinsfile`](Jenkinsfile) deklaratif dengan **4 stage utama** yang terpicu otomatis melalui **GitHub Webhook** (`triggers { githubPush() }`) dan autentikasi **GitHub Personal Access Token (PAT)**.
 
-Catatan untuk Stage 4: dari dalam kontainer Jenkins, `localhost` adalah kontainer Jenkins sendiri.
-Gunakan `curl -f http://host.docker.internal:${APP_PORT:-8080}/api/health`.
+```mermaid
+flowchart LR
+    DEV["git push (main)"] --> GH["GitHub Repo<br/>Webhook POST"]
+    GH -->|"HTTPS Tunnel<br/>(cloudflared / ngrok)"| JK["Jenkins CI/CD<br/>:8090"]
+    JK --> S1["1. Checkout SCM"]
+    S1 --> S2["2. Syntax &amp; Integrity Test<br/>py_compile + unittest + compose config"]
+    S2 --> S3["3. Build &amp; Scale Deploy<br/>docker compose up -d --build --scale backend=2"]
+    S3 --> S4["4. Health Check Verification<br/>curl -f /api/health + X-Handled-By"]
+```
+
+| Stage | Nama Tahapan | Aktivitas & Kriteria Keberhasilan |
+|---|---|---|
+| Stage 1 | `Checkout SCM` | Menarik kode terbaru dari GitHub otomatis saat event `push` (`checkout scm`). |
+| Stage 2 | `Syntax & Integrity Test` | Menjalankan `python3 -m py_compile backend/*.py backend/tests/*.py`, unit test `unittest`, dan `docker compose config --quiet`. Pipeline berhenti otomatis bila ada galat. |
+| Stage 3 | `Build & Scale Deploy` | Membangun ulang image terbaru dan menjalankan klaster minimal 2 replika backend (`docker compose up -d --build --scale backend=2 --remove-orphans`) tanpa menghapus Named Volume `room-reservation-data`. |
+| Stage 4 | `Health Check Verification` | Memverifikasi layanan via Nginx menggunakan `curl -fsS` ke `/api/health` (otomatis memilih `host.docker.internal` di dalam kontainer Jenkins atau `localhost` di host), mengecek `/api/rooms`, dan menampilkan distribusi `X-Handled-By`. |
+
+### Menjalankan Jenkins Lokal
+
+```bash
+# Jalankan Jenkins (port 8090 agar tidak bentrok dengan aplikasi di port 8080)
+docker compose -f jenkins/docker-compose.jenkins.yml up -d --build
+
+# Ambil initial admin password
+docker exec uas-jenkins cat /var/jenkins_home/secrets/initialAdminPassword
+```
+
+Panduan lengkap konfigurasi Credential PAT, Pipeline Job, ekspos Webhook (`cloudflared` / `ngrok`), dan catatan teknis tersedia di [`jenkins/README.md`](jenkins/README.md).

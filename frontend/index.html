@@ -70,6 +70,13 @@
         <h2>Daftar Reservasi</h2>
         <button class="btn btn-outline btn-sm" id="refresh-btn" type="button">↻ Refresh</button>
       </div>
+      <div class="filter-bar">
+        <select id="filter-room" aria-label="Filter ruangan">
+          <option value="">Semua Ruangan</option>
+        </select>
+        <input type="date" id="filter-date" aria-label="Filter tanggal" />
+        <button class="btn btn-secondary btn-sm" id="reset-filter-btn" type="button">Reset</button>
+      </div>
       <div class="table-wrap">
         <table>
           <thead>
@@ -94,6 +101,9 @@
       <div class="rooms-grid" id="rooms-grid"></div>
     </section>
   </main>
+  <footer class="footer">
+    Reservasi Ruang Rapat &amp; Studio &middot; Nginx Round Robin LB &middot; Horizontal Scaling &middot; Named Volume
+  </footer>
   <script src="app.js"></script>
 </body>
 </html>
