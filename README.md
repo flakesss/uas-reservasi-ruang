@@ -11,7 +11,7 @@ horizontal, Named Volume, Grafana k6, dan CI/CD Jenkins.
 |---|---|---|---|---|
 | Hatta Dwi Putranto | 101012330137 | [@flakesss](https://github.com/flakesss) | Docker / Nginx / k6 (Ketua) | `docker-compose.yml`, `nginx/`, `tests/`, `scripts/` |
 | Fakhri Muhammad Al Hisyam | 101012300055 | [@zepunnn](https://github.com/zepunnn) | Backend REST API (Python) | [`backend/`](backend/) |
-| Alifia Anjelita | _isi NIM_ | [@alifiaanjelita49-jpg](https://github.com/alifiaanjelita49-jpg) | Frontend UI | [`frontend/`](frontend/) |
+| Alifia Anjelita | 101012330149 | [@alifiaanjelita49-jpg](https://github.com/alifiaanjelita49-jpg) | Frontend UI | [`frontend/`](frontend/) |
 | Edric Wijaya | _isi NIM_ | [@cird-v](https://github.com/cird-v) | Jenkins CI/CD | `Jenkinsfile`, [`jenkins/`](jenkins/) |
 
 Alur kerja git kelompok: lihat [CONTRIBUTING.md](CONTRIBUTING.md).
