@@ -1,0 +1,34 @@
+# Jenkins CI/CD lokal (Docker-out-of-Docker)
+#
+# Menjalankan Jenkins di port host 8090 agar tidak bentrok dengan port aplikasi (8080):
+#   docker compose -f jenkins/docker-compose.jenkins.yml up -d --build
+#
+# Akses UI Jenkins: http://localhost:8090
+# Ambil initial admin password:
+#   docker exec uas-jenkins cat /var/jenkins_home/secrets/initialAdminPassword
+name: reservasi-jenkins
+
+services:
+  jenkins:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: reservasi-jenkins:lts
+    container_name: uas-jenkins
+    # Root digunakan khusus untuk lab lokal agar akses /var/run/docker.sock lancar di Windows/Linux
+    user: "0:0"
+    restart: unless-stopped
+    ports:
+      - "${JENKINS_PORT:-8090}:8080"
+      - "50000:50000"
+    environment:
+      - TZ=Asia/Jakarta
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - jenkins-data:/var/jenkins_home
+      - /var/run/docker.sock:/var/run/docker.sock
+
+volumes:
+  jenkins-data:
+    name: jenkins-data
